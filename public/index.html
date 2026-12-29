@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Intelligent Inventory and Supply Chain System</title>
+<meta name="claude:search" content="An inventory and supply chain management app. Manage products, suppliers, purchase orders and sales, and see demand-based reorder suggestions. Dashboard with stock cover bars.">
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600&family=Barlow+Condensed:wght@700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eef1f4;--panel:#fff;--ink:#17232f;--mute:#5b6b7a;--line:#cfd7df;--nav:#1d3344;--hi:#f2b705;--bad:#c0392b;--ok:#1f7a55;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111b24;--panel:#1a2833;--ink:#e8eef3;--mute:#9db0bf;--line:#324655;--nav:#0c141b;--bad:#ff7b6b;--ok:#5fd0a0;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111b24;--panel:#1a2833;--ink:#e8eef3;--mute:#9db0bf;--line:#324655;--nav:#0c141b;--bad:#ff7b6b;--ok:#5fd0a0;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Barlow,system-ui,sans-serif}
+header{background:var(--nav);color:#fff;padding:14px 16px;border-bottom:5px solid var(--hi)}
+h1,h2,.num{font-family:'Barlow Condensed',Impact,sans-serif;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+button,input,select{font:inherit;padding:7px 11px;border:1px solid var(--line);border-radius:3px;background:var(--panel);color:var(--ink);cursor:pointer}
+input,select{cursor:text;min-width:0}
+nav button{background:none;color:#fff;border-color:#ffffff40}
+nav button.on,.go{background:var(--hi);color:#17232f;border-color:var(--hi);font-weight:600}
+main{max-width:1000px;margin:auto;padding:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);margin-bottom:20px}
+.stats div{background:var(--panel);padding:12px}.num{font-size:30px}
+.wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);margin:8px 0 20px}
+table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{color:var(--mute)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;margin:8px 0}
+.bar{position:relative;width:160px;height:10px;background:var(--line)}
+.bar i{display:block;height:100%;background:var(--ok)}.bar.low i{background:var(--bad)}
+.bar b{position:absolute;top:-3px;width:2px;height:16px;background:var(--ink)}
+.bad{color:var(--bad);font-weight:600}.ok{color:var(--ok)}
+#msg{min-height:22px;color:var(--bad)}
+</style>
+</head>
+<body>
+<header><h1>Intelligent Inventory and Supply Chain Management System</h1><nav id="nav"></nav></header>
+<main><div id="msg" role="status"></div><div id="view"></div></main>
+<script>
+let db,tab='Dashboard';
+const $=id=>document.getElementById(id),esc=t=>String(t).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';'),rs=n=>'₹'+Math.round(n).toLocaleString('en-IN');
+const today=()=>new Date().toLocaleDateString('en-IN');
+// Forecast: reorder point = daily demand × (lead time + 3 safety days)
+function plan(p){const lead=db.v[p.v].l,rop=Math.ceil(p.d*(lead+3)),cover=p.d?p.q/p.d:999;
+const coming=db.po.filter(o=>o.s===p.s&&o.st==='Ordered').reduce((a,o)=>a+o.q,0);
+const need=p.q+coming<=rop?Math.ceil(p.d*(lead+33)-p.q-coming):0;return{lead,rop,cover,coming,need}}
+const table=(h,rows)=>`<div class="wrap"><table><tr>${h.map(x=>`<th>${x}</th>`).join('')}</tr>${rows.length?rows.map(r=>`<tr>${r.map(c=>`<td>${c}</td>`).join('')}</tr>`).join(''):`<tr><td colspan="${h.length}">Nothing here yet. Add the first one above.</td></tr>`}</table></div>`;
+const inp=(id,ph,type='text')=>`<input id="${id}" type="${type}" placeholder="${ph}" aria-label="${ph}">`;
+const sel=(id,list)=>`<select id="${id}">${list.map((x,i)=>`<option value="${i}">${esc(x.n)}</option>`).join('')}</select>`;
+const btn=(t,a,i='')=>`<button class="go" data-a="${a}" data-i="${i}">${t}</button>`;
+const views={
+Dashboard(){const low=db.p.filter(p=>p.q<=plan(p).rop).length;
+return `<div class="stats">${[['Products',db.p.length],['Stock value',rs(db.p.reduce((a,p)=>a+p.q*p.pr,0))],['Need reorder',low],['Open purchase orders',db.po.filter(o=>o.st==='Ordered').length]].map(s=>`<div>${s[0]}<div class="num">${s[1]}</div></div>`).join('')}</div><h2>Demand forecast and reorder plan</h2><p>The bar shows days of stock left (up to 45). The black mark is supplier lead time plus 3 safety days.</p>`+
+table(['Product','Stock cover','Days left','On the way','Suggestion'],db.p.map((p,i)=>{const x=plan(p);return[esc(p.n),`<div class="bar ${p.q<=x.rop?'low':''}"><i style="width:${Math.min(100,x.cover/45*100)}%"></i><b style="left:${Math.min(100,(x.lead+3)/45*100)}%"></b></div>`,x.cover>998?'No demand':Math.floor(x.cover),x.coming,x.need?btn('Order '+x.need,'auto',i):'<span class="ok">No order needed</span>']}))},
+Products(){return `<h2>Products</h2><div class="form">${inp('n','Name')}${inp('s','SKU')}${inp('q','Quantity','number')}${inp('pr','Unit price','number')}${inp('d','Daily demand','number')}${sel('v',db.v)}${btn('Add product','addP')}</div>`+
+table(['SKU','Name','Stock','Price','Supplier','Status',''],db.p.map((p,i)=>[esc(p.s),esc(p.n),p.q,rs(p.pr),esc(db.v[p.v].n),p.q<=plan(p).rop?'<span class="bad">Low</span>':'<span class="ok">Healthy</span>',`<button data-a="delP" data-i="${i}">Delete</button>`]))},
+Suppliers(){return `<h2>Suppliers</h2><div class="form">${inp('n','Name')}${inp('c','Email')}${inp('l','Lead time (days)','number')}${btn('Add supplier','addV')}</div>`+table(['Name','Email','Lead time'],db.v.map(v=>[esc(v.n),esc(v.c),v.l+' days']))},
+Purchases(){return `<h2>Purchase orders</h2><div class="form">${sel('p',db.p)}${inp('q','Quantity','number')}${btn('Create order','addPO')}</div>`+table(['Date','Product','Quantity','Supplier','Status'],db.po.map((o,i)=>[o.t,esc(o.n),o.q,esc(o.v),o.st==='Ordered'?btn('Mark received','recv',i):'Received']).reverse())},
+Sales(){return `<h2>Sales orders</h2><div class="form">${inp('c','Customer')}${sel('p',db.p)}${inp('q','Quantity','number')}${btn('Record sale','addSO')}</div>`+table(['Date','Customer','Product','Quantity','Amount'],db.so.map(o=>[o.t,esc(o.c),esc(o.n),o.q,rs(o.a)]).reverse())}};
+function draw(){$('nav').innerHTML=Object.keys(views).map(k=>`<button data-a="tab" data-i="${k}" class="${k===tab?'on':''}">${k}</button>`).join('');$('view').innerHTML=views[tab]()}
+const val=id=>$(id).value.trim();
+async function api(url,body,method='POST'){
+const r=await fetch(url,{method,headers:{'Content-Type':'application/json'},body:body&&JSON.stringify(body)});
+const j=await r.json();if(!r.ok)throw new Error(j.error);return j}
+async function load(){db=await api('/api/data',null,'GET');draw()}
+const acts={
+auto:i=>api('/api/purchase-orders',{product:db.p[i].id,q:plan(db.p[i]).need}),
+addP:()=>api('/api/products',{n:val('n'),s:val('s'),q:val('q'),pr:val('pr'),d:val('d'),supplier:db.v[val('v')].id}),
+delP:i=>api('/api/products/'+db.p[i].id,null,'DELETE'),
+addV:()=>api('/api/suppliers',{n:val('n'),c:val('c'),l:val('l')}),
+addPO:()=>api('/api/purchase-orders',{product:db.p[val('p')]?.id,q:val('q')}),
+recv:i=>api(`/api/purchase-orders/${db.po[i].id}/receive`),
+addSO:()=>api('/api/sales-orders',{c:val('c'),product:db.p[val('p')]?.id,q:val('q')})};
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-a]');if(!b||!db)return;$('msg').textContent='';
+if(b.dataset.a==='tab'){tab=b.dataset.i;return draw()}
+b.disabled=true;
+try{await acts[b.dataset.a](b.dataset.i);await load()}catch(x){$('msg').textContent=x.message;b.disabled=false}});
+load().catch(()=>$('msg').textContent='Cannot reach the server. Run npm start and open http://localhost:3000');
+</script>
+</body>
+</html>
